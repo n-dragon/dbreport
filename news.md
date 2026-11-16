@@ -1,3 +1,49 @@
+# Actualité technique des bases de données — 2026-11-16
+
+## PostgreSQL 19 : GA attendue ce jeudi 19 novembre
+
+- **Calendrier** : RC 1 publiée le 15 oct. ; RC 2 était prévue le 12 nov. (publication non confirmée par mes sources) ; **GA prévue le jeudi 19 nov. 2026**. Un brouillon du communiqué de sortie daté du 19 nov. circule déjà sur les listes postgresql.org.
+- **Optimisation / maintenance** — ce qui change vraiment le quotidien :
+  - `REPACK [CONCURRENTLY]` : remplace `VACUUM FULL` et `CLUSTER`, en ligne avec `CONCURRENTLY` (fin de la dépendance à `pg_repack` pour beaucoup).
+  - **Autovacuum parallèle** sur les index : plafond global `autovacuum_max_parallel_workers`, surcharge par table `autovacuum_parallel_workers`. **Désactivé par défaut (0)** : il faut l'activer explicitement.
+  - **Priorisation de l'autovacuum par score**, exposée dans la nouvelle vue `pg_stat_autovacuum_scores` : on voit enfin *pourquoi* une table passe avant une autre.
+  - Vérifications de clés étrangères plus rapides et améliorations du planificateur.
+- ⚠️ **SQL/PGQ** (`CREATE PROPERTY GRAPH`, `GRAPH_TABLE`) : confirmé **retiré** de la 19 ; des articles grand public le présentent encore comme inclus.
+
+## DuckDB 2.0.0 LTS « Cinnamon Teal » — sortie confirmée (21 oct.)
+
+Corrige l'incertitude des rapports précédents : la 2.0 est sortie, en **LTS** (support jusqu'à oct. 2027 au moins).
+
+- **Mode client/serveur** via le protocole *Quack* (passé en stable) : `quack_serve` côté serveur, `CONNECT` / `DISCONNECT` en SQL côté client. DuckDB sort de l'embarqué pur.
+- **I/O asynchrone** (Parquet/CSV), nouveau **parseur SQL basé sur PEG**, **triggers**, type **`VARIANT`** de première classe, mode « agent » du CLI.
+- ⚠️ **Format de stockage modifié (rupture)** : prévoir une migration des fichiers `.duckdb` existants.
+
+## ClickHouse 26.10 (6 nov.)
+
+- 104 nouvelles fonctionnalités, **225 optimisations de performance**, 739 correctifs.
+- Côté perf : `GROUP BY` plus rapide, **débordement sur disque pour les sous-requêtes `IN`** (fin de certains OOM), cache de colonnes expérimental.
+- Côté SQL : composition de fonctions, conditions de `JOIN` plus souples, lecture de fichiers SQLite.
+
+## Autres moteurs
+
+- **MariaDB** (3 nov.) : nouvelle plateforme Enterprise réunissant Enterprise Server 12.3, MariaDB Exa (analytique) et GridGain (in-memory) — transactionnel + analytique + vectoriel sous une seule offre, positionnée « agents IA » ; certification **FIPS 140-3**. Maintenance Q3 publiée pour 12.3 / 11.8 / 11.4 / 10.11.
+- **MySQL** : rien de neuf depuis les versions d'octobre (26.10 Innovation, LTS 9.7.x / 8.4.x). Rappel : passage au versionnement calendaire (AA.MM) et MySQL 8.0 en *Sustaining Support* depuis avril.
+- **Valkey** : 9.1.3 (26 oct.) ; la branche 9.1 apporte rechargement automatique des certificats TLS, **ACL au niveau base** (multi-tenant dans une instance) et Valkey Admin en GA.
+- **Aurora DSQL** (rappel, rel. notes d'août) : support des **clés étrangères** et des **index sur expressions**, plus Database Insights par requête — deux manques majeurs du lancement comblés.
+- **Redis / MongoDB / SQL Server / Oracle** : aucune annonce technique notable repérée cette semaine.
+
+## À retenir pour un DBA
+
+1. **PG 19** : préparer la montée de version dès la GA ; dans `postgresql.conf`, activer et calibrer `autovacuum_max_parallel_workers` sur les grosses tables à forte rotation, et surveiller `pg_stat_autovacuum_scores`.
+2. **DuckDB 2.0** : ne pas mettre à jour sans plan de migration du stockage ; le mode serveur rend DuckDB envisageable comme petit moteur analytique partagé.
+3. **ClickHouse 26.10** : les sous-requêtes `IN` volumineuses peuvent désormais déborder sur disque — revoir les limites mémoire qui servaient de garde-fou.
+
+*Limite : recherche web partielle ; plusieurs sources sont secondaires, éléments ⚠️ à vérifier dans les notes officielles.*
+
+Sources : [PG 19 RC 1](https://www.postgresql.org/about/news/postgresql-19-rc-1-3409/) · [PG 19 notes de version](https://www.postgresql.org/docs/19/release-19.html) · [PG 19 Beta 2](https://postgresql.org/about/news/postgresql-19-beta-2-released-3350) · [EDB — PG 19](https://enterprisedb.com/blog/postgresql-19-what-changed-what-matters-and-what-test-now) · [DuckDB 2.0.0](https://duckdb.org/2026/10/21/announcing-duckdb-200) · [ClickHouse 26.10](https://clickhouse.com/blog/clickhouse-release-26-10) · [MariaDB Enterprise Platform](https://mariadb.com/resources/blog/announcing-the-release-of-mariadb-enterprise-platform-2026/) · [Blocks & Files — MariaDB](https://www.blocksandfiles.com/ai-ml/2026/11/04/mariadb-upscales-into-single-database-for-enterprise-ai-agents/5307312) · [MySQL juillet 2026](https://blogs.oracle.com/mysql-jp/mysql-july-2026-ga-releases-now-available-jp) · [Valkey](https://en.wikipedia.org/wiki/Valkey) · [Aurora DSQL release notes](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/release-notes.md)
+
+---
+
 # Actualité technique des bases de données — 2026-11-09
 
 ## PostgreSQL 19 : RC 2 jeudi, GA prévue le 19 nov.
