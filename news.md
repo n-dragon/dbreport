@@ -1,3 +1,55 @@
+# Actualité technique des bases de données — 2026-11-23
+
+## PostgreSQL 19 est sorti (19 nov. 2026) — GA confirmée
+
+La GA annoncée la semaine dernière a bien eu lieu le jeudi 19 novembre (plus tard que d'habitude : PG 18 était sorti le 25 sept. 2025). Mineures publiées le 12 nov. : 18.7, 17.12, 16.16.
+
+- **Maintenance en ligne** : `REPACK (CONCURRENTLY)` réduit les tables gonflées pendant que lectures et écritures continuent. Une seule commande intégrée remplace `VACUUM FULL`, `CLUSTER` et l'extension `pg_repack`.
+- **Stabilité des plans** :
+  - `pg_plan_advice` : un langage d'« advice » pour décrire, reproduire et contraindre des choix du planificateur (ordre des jointures, méthodes de scan).
+  - `pg_stash_advice` : stocke ces advices par identifiant de requête et les applique automatiquement. On peut ainsi corriger un mauvais plan sans toucher au code applicatif.
+  - ⚠️ Selon EDB, ce n'est pas un levier de performance générique : l'outil restreint les plans que le planificateur peut envisager, à réserver aux régressions identifiées.
+- **Réplication** : `WAIT FOR LSN` sur un standby (lire ses propres écritures sur un réplica), réplication logique activable sans redémarrage, `ON CONFLICT DO SELECT`.
+- **Changements de défauts à anticiper** :
+  - **JIT désactivé par défaut** : le modèle de coût qui le déclenchait a été jugé peu fiable. Les charges analytiques lourdes doivent le réactiver explicitement (`jit = on`) après mesure.
+  - **`default_toast_compression = lz4`** (si le binaire est compilé avec LZ4) : seules les nouvelles valeurs TOAST sont concernées, les données déjà compressées en pglz restent lisibles.
+  - `standard_conforming_strings` est toujours actif et ne peut plus être désactivé côté serveur (source secondaire).
+  - Paramètres de taille des verrous à **doubler** pour garder la même capacité (source secondaire, à vérifier dans les notes de version).
+  - Authentification **RADIUS supprimée**.
+  - Vue `pg_stat_subscription_stats` : `sync_error_count` devient `sync_table_error_count` (scripts de supervision à adapter).
+- Rappel PG 18 (sept. 2025), base de nombreux gains actuels : I/O asynchrone (`io_method = worker | io_uring | sync`) jusqu'à 3× sur les lectures depuis le stockage (annonce officielle). Il ne couvre que les lectures : seq scans, bitmap heap scans et VACUUM. Gain surtout sur stockage réseau (EBS…), faible si les données sont en cache.
+
+## Valkey 9.2.0 GA (18–19 nov.)
+
+- **Snapshots sans `fork()`** : fin des pics mémoire liés au copy-on-write pendant les sauvegardes RDB.
+- **Compression du trafic de réplication** (LZ4 ou Zstandard).
+- **Rôles ACL** : regroupement de règles réutilisables.
+- **Sorted sets** : la skiplist des grands ZSET est remplacée par un **B+ tree** adapté au cache CPU (moins de mémoire, plusieurs opérations ordonnées plus rapides).
+- Correctifs le même jour : 9.1.4, 9.0.8, 8.1.12, 8.0.13 et 7.2.16 (crash `SORT`/`SORT_RO` sur éléments ≥ 2 Gio, fuites mémoire).
+- Adoption : Cloud.gov bascule son ElastiCache de Redis vers Valkey. Migration obligatoire avant le 15 janv. 2027, et Valkey est déjà le moteur par défaut des nouvelles instances.
+
+## Autres moteurs
+
+- **DuckDB** : 2.0.1 publiée le 20 nov. (source secondaire), premier correctif de la LTS 2.0. Rappel sur la 2.0 : nouveau format de stockage **incompatible** avec les versions antérieures (guide de migration fourni). La syntaxe lambda à flèche simple est désactivée par défaut. L'API C est stable pour les extensions (plus de recompilation à chaque version). L'équipe conseillait d'attendre la 2.0.1 pour la production.
+- **ClickHouse** : patchs du 21 nov. sur les branches supportées. JSONBench compare désormais **27 moteurs** sur des événements JSON imbriqués. ClickHouse Managed Postgres passe en GA, ClickHouse Security en préversion privée, et le connecteur CDC MongoDB de ClickPipes est en GA depuis le 4 nov.
+- **MariaDB** : 12.3.4, 11.8.10, 11.4.14 et 10.11.20 publiées le 16 nov. (sécurité et réplication).
+- **MySQL** : Amazon RDS for MySQL 26.10 (Innovation) disponible dans l'environnement *Database Preview*. Côté MySQL, un projet tiers (WarpSQL, « coldfront ») charge des tables MySQL dans un column store DuckDB en mémoire pour l'analytique.
+- **Oracle AI Database 26ai** : édition **Standard Edition 2** officiellement disponible à partir de la RU 23.26.4.0.0 (octobre 2026). Les clients SE2 peuvent enfin quitter 19c pour la nouvelle ligne.
+- **MongoDB / SQL Server** : pas d'annonce technique notable cette semaine (dernière stable MongoDB repérée : 8.3.8, août).
+
+## À retenir pour un DBA
+
+1. **Avant de passer en PG 19**, auditer la config : ressortir les plans des requêtes analytiques avec et sans JIT, recalculer les paramètres de verrous, mettre à jour la supervision (`pg_stat_subscription_stats`) et vérifier qu'aucun client n'utilise RADIUS.
+2. **Planifier le remplacement de `pg_repack`** par `REPACK (CONCURRENTLY)`, et garder `pg_plan_advice`/`pg_stash_advice` comme filet de sécurité contre les régressions de plan après migration.
+3. **Valkey 9.2** : les snapshots sans fork et la compression de réplication répondent à deux problèmes classiques en production (mémoire pendant les sauvegardes, bande passante entre zones). Tester en préproduction, surtout avec de gros sorted sets.
+4. **DuckDB** : si vous attendiez une version corrective, la 2.0.1 est là. Migration du stockage obligatoire.
+
+*Limite : sources consultées via moteur de recherche uniquement (accès direct aux sites bloqué dans cet environnement). Les éléments marqués ⚠️ ou « source secondaire » restent à vérifier dans les notes officielles.*
+
+Sources : [PG 19 — annonce](https://www.postgresql.org/about/news/postgresql-19-released-3449/) · [PG 19 — press kit](https://www.postgresql.org/about/press/presskit19/) · [PG 19 — notes de version](https://www.postgresql.org/docs/19/release-19.html) · [EDB — PG 19](https://enterprisedb.com/blog/postgresql-19-what-changed-what-matters-and-what-test-now) · [Bytebase — PG 19](https://bytebase.com/blog/postgres-19-features-im-excited-about) · [Neon — PG 19](https://neon.com/blog/postgres-19-is-out-try-it-on-neon) · [LinuxCompatible — PG 19 upgrade](https://www.linuxcompatible.org/story/postgresql-19-released-key-features-changes-and-upgrade-guide/) · [PG 18 — annonce](https://www.postgresql.org/about/news/postgresql-18-released-3142/) · [Neon — AIO PG 18](https://neon.com/postgresql/18/asynchronous-io) · [Valkey releases](https://github.com/valkey-io/valkey/releases) · [valkey.io](https://valkey.io/) · [Linuxiac — Cloud.gov/Valkey](https://linuxiac.com/us-governments-cloud-gov-drops-redis-in-favor-of-valkey/) · [DuckDB 2.0.0](https://duckdb.org/2026/10/21/announcing-duckdb-200) · [DuckDB (Wikipedia)](https://en.wikipedia.org/wiki/DuckDB) · [ClickHouse — newsletter nov. 2026](https://clickhouse.com/blog/202611-newsletter) · [ClickHouse (endoflife.date)](https://endoflife.date/clickhouse) · [VillageSQL 13 nov.](https://villagesql.com/blog/village-news-mysql-news-events-13-november-2026/) · [VillageSQL 18 nov.](https://villagesql.com/blog/village-news-mysql-news-events-18-november-2026/) · [Oracle 26ai SE2](https://mikedietrichde.com/2026/11/10/oracle-ai-database-26ai-standard-edition-se2-is-available/)
+
+---
+
 # Actualité technique des bases de données — 2026-11-16
 
 ## PostgreSQL 19 : GA attendue ce jeudi 19 novembre
