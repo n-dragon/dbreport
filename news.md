@@ -1,3 +1,56 @@
+# Actualité technique des bases de données — 2026-11-30
+
+## ⚠️ Correction : MongoDB 9.0 est sorti depuis fin septembre
+
+Les rapports du 16 et du 23 nov. indiquaient « dernière stable MongoDB repérée : 8.3.8 ». C'était faux : **MongoDB 9.0.0 est sorti le 28–29 sept. 2026**, annoncé en même temps qu'Atlas Infinite (mise à l'échelle élastique sur Atlas). La dernière version corrective listée est la 9.0.4 (13 oct., correctifs de CVE).
+
+- **Optimisation / maîtrise des requêtes** :
+  - **Plafond mémoire par requête** : par défaut 1 Gio ou 20 % de la mémoire du processus (la valeur la plus élevée). Les grosses agrégations qui saturaient un nœud échouent désormais proprement au lieu de le faire tomber.
+  - **`queryKnobs`** via `setQuerySettings` : surcharge de paramètres internes du serveur **par forme de requête** (FCV 9.0 requis). C'est l'équivalent MongoDB de `pg_plan_advice`/`pg_stash_advice`, pour corriger une requête sans toucher l'application.
+  - **`maxTimeMS` par forme de requête**, et des query settings qu'on peut passer dans la commande elle-même. En cas de conflit, le réglage stocké au niveau du cluster l'emporte.
+  - `$queryStats` couvre maintenant `update`, `insert` et `delete`, pas seulement les lectures.
+- **Changements de comportement à tester** :
+  - **Validation de tout le BSON entrant par défaut** : un pilote ou un ETL qui produisait du BSON invalide reçoit maintenant des erreurs.
+  - **Chemin pointé non résolu = `null`** : un chemin qui ne mène à aucune valeur non nulle est évalué à `null`. Des résultats de requêtes peuvent changer après la montée de version.
+  - Nouveau niveau de validation de schéma, et renommage possible des collections time series.
+  - Queryable Encryption 9.0 **incompatible** avec la préversion publique de 8.2/8.3.
+- **Avis indépendant (Percona)** : « plus une 8.4 qu'une 9.0 », release à **tester et comprendre** plutôt qu'à déployer d'urgence, car des requêtes qui « marchaient » en 8.x peuvent échouer en 9.0.
+
+## PostgreSQL 19 : suites de la GA
+
+- Rappel : GA le 19 nov. (voir le rapport du 23 nov. pour le détail : `REPACK (CONCURRENTLY)`, `pg_plan_advice`, autovacuum parallèle sur les index, JIT désactivé par défaut, `lz4` pour TOAST).
+- **PostgreSQL 14 en fin de vie depuis le 12 nov. 2026** : plus aucun correctif, y compris de sécurité. Les parcs encore en 14 ont maintenant le choix entre 18 (mûre, 18.7) et 19 (fonctionnalités, mais en .0).
+- **EDB** prend en charge PG 19 depuis le jour de la sortie ; ses builds EDB Postgres Advanced Server 19 sont annoncés pour **février 2027**.
+- Rappel : SQL/PGQ (requêtes de graphes), `FOR PORTION OF` (UPDATE/DELETE temporels) et l'activation en ligne des checksums ont été **retirés** en bêta 4. On les attend pour PG 20.
+
+## Autres moteurs
+
+- **ClickHouse 26.11** publiée le 24 nov. (patch 26.11.3.10 selon endoflife.date ; je n'ai pas encore trouvé le billet officiel des nouveautés). La LTS courante reste la **26.8** (support jusqu'au 27 août 2027). Rappel 26.10 : l'**ancien analyseur de requêtes est supprimé**. Les clusters en versions mixtes doivent être mis à niveau avec prudence (planifier des montées de version progressives par shard).
+- **MariaDB 13.1.2** (21 nov., source secondaire). Les ajouts de la branche 13.1 qui intéressent un DBA :
+  - **`DENY`** (« negative grants ») : on peut enfin retirer un droit précis à un utilisateur qui l'hérite d'un rôle ou d'un grant global.
+  - **Adaptive Hash Index InnoDB contrôlable par table**, et statistiques AHI dans `ANALYZE FORMAT=JSON` pour diagnostiquer la contention.
+  - Moteur **HEAP/MEMORY** : support de `BLOB`, `TEXT`, `JSON` et `GEOMETRY`. Les tables temporaires internes débordent donc moins vers Aria/disque.
+  - Améliorations des opérateurs JSON et de `JSON_TABLE` (portage de requêtes MySQL facilité).
+- **MySQL** : le Critical Patch Update Oracle du 17 nov. contient **10 correctifs de sécurité MySQL**, à appliquer sur 8.4.x et 9.7.x LTS. **Aurora MySQL 8.4.12** GA le 20 nov. ; RDS propose 9.7 (LTS) en production et 26.10 (Innovation) en préversion.
+- **DuckDB 2.0.x** : après la 2.0.1 (20 nov.), l'écosystème suit. Rappel de la rupture de la 2.0 : le **parseur PEG** est désormais le défaut. L'extension `legacy_parser` permet de revenir à l'ancien parseur dérivé de PostgreSQL en cas de régression de syntaxe, mais elle refuse les nouvelles syntaxes (`INSTALL AND LOAD`…).
+- **AWS** : **re:Invent 2026 s'ouvre aujourd'hui (30 nov.–4 déc.)**, les annonces base de données seront dans le prochain rapport. En amont : cache DynamoDB via **ElastiCache Serverless for Valkey** (17 nov.), à comparer à DAX.
+- **Percona** : préversion de **PDS**, une plateforme auto-hébergée pour provisionner et gérer des bases (alternative DBaaS on-prem).
+- **SQL Server / Oracle** : rien de notable cette semaine. Côté Oracle 26ai, rappel : la mise à jour depuis 23ai se fait par simple RU, sans upgrade. Fonctions côté SQL : `GROUP BY ALL`, type `BOOLEAN`, SQL Firewall.
+
+## À retenir pour un DBA
+
+1. **MongoDB 9.0** : avant toute montée de version, rejouer un échantillon de requêtes de production pour détecter les changements de sémantique (chemins pointés → `null`, rejet de BSON invalide, plafond mémoire de 1 Gio par requête). Garder `queryKnobs`/`maxTimeMS` par forme comme filet de sécurité.
+2. **PostgreSQL 14 n'est plus supporté** : passer en priorité vers 18.x. Ne viser 19 que si `REPACK` ou `pg_plan_advice` sont nécessaires, et après la 19.1.
+3. **MariaDB 13.1** : `DENY` simplifie les modèles de droits à base de rôles, à intégrer aux audits de sécurité.
+4. **Patch Tuesday Oracle** : appliquer le CPU de novembre sur MySQL.
+5. **Cette semaine** : surveiller les annonces de re:Invent (Aurora, DSQL, DynamoDB, Valkey).
+
+*Limite : sources consultées via moteur de recherche uniquement. Les éléments marqués « source secondaire » ou non confirmés (contenu de ClickHouse 26.11, MariaDB 13.1.2) sont à vérifier dans les notes officielles. Le contenu MongoDB provient surtout de la documentation officielle et de MongoDB lui-même, avec Percona comme seul regard indépendant.*
+
+Sources : [MongoDB 9.0 — notes de version](https://www.mongodb.com/docs/manual/release-notes/9.0/) · [MongoDB 9.0 — compatibilité](https://www.mongodb.com/docs/manual/release-notes/9.0-compatibility/) · [MongoDB 9.0 — communiqué](https://mongodb.com/company/newsroom/press-releases/mongodb-launches-mongodb-9-0-the-best-version-ever-built-and-atlas-infinite-for-ai-scale-demand) · [Percona — MongoDB 9.0](https://percona.com/blog/mongodb-9-0-more-8-4-than-9-0) · [PG 19 — annonce](https://postgresql.org/about/news/postgresql-19-released-3449) · [Phoronix — PG 19](https://phoronix.com/news/PostgreSQL-19-Released) · [EDB — PG 19 GA](https://enterprisedb.com/press-releases/edb-announces-general-availability-postgresql-19-sovereign-ai-data-systems) · [PG 19 Beta 4](https://postgresql.org/about/news/postgresql-19-beta-4-released-3386) · [ClickHouse (endoflife.date)](https://endoflife.date/clickhouse) · [ClickHouse 26.10](https://clickhouse.com/ja/blog/clickhouse-release-26-10) · [MariaDB (Wikipedia)](https://en.wikipedia.org/wiki/MariaDB) · [MariaDB 13.1 preview](https://mariadb.org/mariadb-13-1-preview-available/) · [MariaDB 13.1 — changements](https://mariadb.com/docs/release-notes/community-server/13.1/mariadb-13.1-changes-and-improvements) · [VillageSQL 13 nov.](https://villagesql.com/blog/village-news-mysql-news-events-13-november-2026/) · [Planet MySQL](https://planet.oursqlcommunity.org/) · [DuckDB 2.0.0](https://duckdb.org/2026/10/21/announcing-duckdb-200) · [DuckDB — parseur PEG](https://duckdb.org/2026/08/20/duckdb-20-peg-parser) · [MotherDuck — newsletter nov. 2026](https://motherduck.com/blog/duckdb-ecosystem-newsletter-november-2026/) · [AWS What's New 2026](https://www.cloud.ameen.guru/aws/2026-whats-new) · [Oracle 26ai — nouveautés](https://docs.oracle.com/en/database/oracle/oracle-database/26/nfcoa/intro_feature_highlights.html)
+
+---
+
 # Actualité technique des bases de données — 2026-11-23
 
 ## PostgreSQL 19 est sorti (19 nov. 2026) — GA confirmée
