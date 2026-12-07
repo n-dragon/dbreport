@@ -1,3 +1,72 @@
+# Actualité technique des bases de données — 2026-12-07
+
+## AWS re:Invent 2026 (30 nov.–4 déc.) : les annonces base de données
+
+### Amazon Athena tourne désormais sur DuckDB (préversion)
+
+Annoncé par Matt Garman le 1er déc., trois mois après le rachat de DuckLabs (la société derrière DuckDB) par Amazon en août.
+
+- **Premier service analytique AWS bâti sur DuckDB.** EMR puis Redshift suivront « au cours de 2027 ».
+- **Chiffres AWS** (charges de test non détaillées, à prendre avec prudence) : requêtes **2× plus rapides** qu'Athena engine v3, et **coût divisé par deux** sur les requêtes de plus de 100 Go.
+- **Distribution** : l'extension **DuckDB Scales** répartit une requête sur plusieurs serveurs DuckDB puis combine les résultats (dizaines de To en quelques secondes selon AWS). Elle sera **open-sourcée à la GA d'Athena en 2027**.
+- Ni tarifs ni régions publiés pour la préversion.
+- **Pourquoi ça compte** : un moteur vectorisé mono-nœud devient le cœur d'un service distribué managé. Les requêtes Trino/Presto existantes devront être revalidées (dialecte, fonctions, sémantique des types).
+
+### Aurora (toutes ces fonctions sont en préversion)
+
+- **Branching Aurora PostgreSQL** : copie inscriptible et isolée de la production, en copy-on-write, créée en ~1 min. Pensé pour donner un bac à sable par agent IA, pilotable via le serveur MCP AWS. Pour un DBA, c'est surtout utile pour tester une migration de schéma ou un index sur données réelles sans dupliquer le stockage.
+- **Data groups** : plus de 1 000 groupes par cluster, chacun avec **sa propre clé de chiffrement** (multi-tenant isolé cryptographiquement).
+- **Database cluster groups** : répartition des données sur plusieurs clusters gérés comme un seul, avec sauvegarde et restauration unifiées. Aurora MySQL d'abord, PostgreSQL « bientôt ».
+- **Aurora PostgreSQL → S3 Tables (Iceberg)** : réplication continue de tables choisies vers Iceberg, avec quelques minutes de retard, sans pipeline ETL. Les requêtes analytiques sortent ainsi de la base de production.
+
+### DynamoDB et le reste
+
+- **DynamoDB** : AWS revendique désormais **1 milliard de requêtes/s**. C'est un jalon d'échelle, pas une nouvelle fonctionnalité.
+- **Graphes de contexte** gratuits sur Aurora, RDS, DynamoDB, Athena, Redshift et S3 Tables (fonction orientée agents).
+- **Aurora DSQL** : aucune annonce trouvée.
+
+## PostgreSQL 19 : premières semaines après la GA (19 nov.)
+
+- **Attendre la 19.1** : Percona (3 déc., billet sur `WAIT FOR LSN`) recommande d'attendre la 19.1, un correctif critique ayant manqué la 19.0. Le même débat a lieu sur Hacker News. Aucune 19.1 annoncée à ce jour.
+- **Insertions en masse ~2× plus rapides** d'après les tests du projet, grâce à une refonte des **vérifications de clés étrangères**. Gain direct pour les chargements ETL sur des tables avec FK, sans les désactiver.
+- **MD5** : PG 19 émet un **avertissement à chaque connexion MD5 réussie**. MD5, déprécié en 18, sera supprimé dans une version future. Inventorier les rôles encore en MD5 (`SELECT rolname FROM pg_authid WHERE rolpassword LIKE 'md5%';`) et les passer en SCRAM-SHA-256.
+- **Écosystème** : **IvorySQL 6.0** (compatibilité Oracle, Highgo) sort le 5 déc. sur base PG 19.0. Les services managés devraient déployer PG 19 de décembre à janvier (prévision, pas un calendrier confirmé).
+
+## ClickHouse 26.11 : le détail des nouveautés
+
+Le rapport précédent n'avait pas trouvé le billet officiel. Le voici résumé (95 fonctionnalités, 364 optimisations, 932 correctifs) :
+
+- **Optimiseur de JOIN par coûts activé par défaut** : l'ordre des jointures est choisi à partir d'estimations de coût. ⚠️ Des plans peuvent changer après la montée de version, à surveiller sur les requêtes multi-jointures.
+- **Agrégateur adaptatif** : **1,62× plus rapide** en moyenne avec 64 threads sur 13 requêtes d'agrégation ClickBench.
+- **Cache de colonnes étendu au Parquet** (expérimental) : les requêtes répétées sur des fichiers Parquet réutilisent les colonnes déjà désérialisées.
+- **`INSERT … RETURNING`**.
+- **Quotas basés sur les profile events** : plafonner la consommation de ressources sur un ensemble de requêtes.
+- **Format Vortex** (columnar ouvert) en lecture et écriture.
+- **Binaires Linux statiques** (musl, x86-64 et ARM64) : plus de dépendance aux bibliothèques de l'hôte.
+- Sécurité : la table function `mongodb` refuse désormais certains mécanismes d'authentification sauf réglage explicite.
+- Lire la section *Backward Incompatible Changes* avant toute montée de version. La LTS de référence reste la 26.8.
+
+## Autres moteurs
+
+- **DuckDB 2.0.x** : au-delà d'Athena, rappel que la 2.0 (LTS jusqu'à oct. 2027 au moins) apporte un **mode client/serveur** natif (protocole `quack`, instruction `CONNECT`), des triggers, le type `VARIANT`, l'I/O asynchrone et un nouveau format de stockage.
+- **Oracle** : mise à jour trimestrielle de novembre : **RU 23.26.4.0.0** (26ai), 21.24 et **19.33**, plus un nouvel Instant Client et une mise à jour du Security Assessment Tool. À intégrer au cycle de patch.
+- **Neo4j 2026.11** (déploiement progressif sur Aura) : opérateurs de comparaison temporelle et nouvelle fonction de combinaison de listes en Cypher.
+- **MongoDB / SQL Server / MySQL** : pas d'annonce technique notable repérée cette semaine.
+
+## À retenir pour un DBA
+
+1. **PG 19** : mesurer le gain d'insertion en masse sur vos chargements avec FK, mais attendre la **19.1** pour la production. Migrer dès maintenant les comptes MD5 vers SCRAM.
+2. **Athena sur DuckDB** : tester en préversion une sélection de requêtes Athena réelles (résultats, coût, latence) avant la GA de 2027.
+3. **Aurora branching** : intéressant pour les tests de migration sur données réelles. Vérifier facturation et politique de masquage des données sensibles avant d'ouvrir l'accès à des agents.
+4. **ClickHouse 26.11** : l'optimiseur de JOIN par coûts devient le défaut. Comparer les plans (`EXPLAIN`) des requêtes critiques avant et après la montée de version.
+5. **Oracle** : appliquer la RU de novembre (19.33 / 23.26.4).
+
+*Limite : sources consultées via moteur de recherche uniquement. Les chiffres de performance d'AWS et de ClickHouse sont ceux des éditeurs, non vérifiés indépendamment. Les fonctions Aurora et Athena/DuckDB sont en préversion.*
+
+Sources : [About Amazon — Athena + DuckDB](https://www.aboutamazon.com/md/news/aws/amazon-athena-duckdb-faster-analytics-queries) · [GeekWire — Athena sur DuckDB](https://geekwire.com/2026/amazons-duckdb-bet-takes-shape-as-aws-rebuilds-athena-data-service-around-the-popular-database) · [The Stack — DuckDB chez AWS](https://www.thestack.technology/why-aws-put-duckdb-at-the-heart-of-its-analytics-databases/) · [iTWire — re:Invent jour 3](https://itwire.com/business-it-news/data/aws-re-invent-2026-day-3-claude-goes-on-premises-aurora-learns-to-branch-and-swami-sivasubramanian-says-agents-are-built-on-data) · [AWS Builder — keynote Data & AI](https://builder.aws.com/content/3MxF6Q3oUMigIelb03zsXYkaIxB/aws-reinvent-2026-data-and-ai-keynote-what-was-announced) · [DEV — keynote Data & AI](https://dev.to/pmamidala/aws-reinvent-2026-data-and-ai-keynote-agent-ready-aurora-duckdb-everywhere-and-aws-context-goes-149d) · [Classmethod — keynote](https://dev.classmethod.jp/en/articles/reinvent-2026-data-and-ai-keynote/) · [AWS Weekly Roundup — DuckLabs](https://aws.amazon.com/blogs/aws/aws-weekly-roundup-welcome-ducklabs-to-the-team-agentic-resource-discovery-ard-and-more-august-31-2026/) · [InfoQ — PG 19](https://www.infoq.com/news/2026/11/postgresql-19-released/) · [PG 19 — annonce](https://postgresql.org/about/news/postgresql-19-released-3449) · [postgresql.org](https://www.postgresql.org/) · [Snowflake — hints PG 19](https://www.snowflake.com/en/blog/engineering/postgres-19-query-plan-hints/) · [ClickHouse 26.11](https://clickhouse.com/blog/clickhouse-release-26-11) · [ClickHouse — changelog 2026](https://clickhouse.com/docs/resources/changelogs/oss/2026) · [Tproger — ClickHouse 26.11](https://tproger.ru/news/clickhouse-26-11-stal-staticheskim-binarnikom-i-smenil-algoritm-j) · [DuckDB 2.0.0](https://duckdb.org/2026/10/21/announcing-duckdb-200) · [Oracle — news nov. 2026](https://blogs.oracle.com/coretec/oracle-database-monthly-news-november-2026-quick-links) · [Neo4j Aura — nov. 2026](https://neo4j-aura.canny.io/changelog/neo4j-aura-database-november-2026)
+
+---
+
 # Actualité technique des bases de données — 2026-11-30
 
 ## ⚠️ Correction : MongoDB 9.0 est sorti depuis fin septembre
