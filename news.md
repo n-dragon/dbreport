@@ -1,3 +1,71 @@
+# Actualité technique des bases de données — 2026-12-14
+
+Semaine calme côté versions majeures (après re:Invent et PG 19), mais chargée côté **sécurité** : Patch Tuesday SQL Server massif, correctifs Redis/Valkey.
+
+## 🔴 SQL Server : Patch Tuesday du 8 déc., ~100+ CVE
+
+Microsoft a publié des **mises à jour de sécurité GDR pour SQL Server 2017 à 2025** le 8 décembre.
+
+| Version | KB |
+|---|---|
+| SQL Server 2025 | KB5136058 |
+| SQL Server 2022 | KB5136059 |
+| SQL Server 2019 | KB5136061 |
+| SQL Server 2017 | KB5136063 |
+
+- **Volume inhabituel** : environ **109 CVE** au total selon une analyse tierce (102 à 103 pour la seule 2025 selon d'autres trackers). Les chiffres varient d'une source à l'autre.
+- Les plus graves sont dans les pages KB : **exécution de code à distance** (CVE-2026-134137), **élévation de privilèges** (CVE-2026-118111), **déni de service** (CVE-2026-133395). Aucune exploitation active signalée.
+- **CVE-2026-58648** (déni de service accessible à un compte peu privilégié) : premières builds corrigées 17.0.1165.4 (branche GDR 2025) et 16.0.1230.4 (branche GDR 2022). ⚠️ **Choisir le package de sa branche** : un serveur sur la branche CU doit prendre le package « CU + GDR », pas le GDR seul.
+- Rappel : la **CU11 de SQL Server 2025** (12 nov., 70 correctifs) corrige entre autres un crash sur les chemins JSON imbriqués à plus de 128 niveaux (le serveur renvoie maintenant une erreur) et une faille d'autorisation dans les métadonnées de la réplication de fusion.
+- Azure SQL est patché directement par Microsoft.
+
+## PostgreSQL 19 : pas de 19.1 avant février
+
+- **Aucune 19.1 publiée.** La prochaine mise à jour trimestrielle est prévue le **11 février 2027** (calendrier du projet, rapporté par des sources tierces). Pour la production, attendre cette date reste le choix raisonnable.
+- **Services managés** :
+  - **Amazon RDS** : PG 19.0 seulement dans le *Database Preview Environment* (depuis le 24 nov.). Les instances y sont **supprimées au bout de 60 jours** et leurs snapshots ne peuvent pas passer en production. Ça sert à tester, pas à migrer.
+  - **Azure Database for PostgreSQL** : la maintenance de décembre passe les mineures en 18.7 / 17.12 / 16.16 / 15.20 / 14.25, sans nouvelle fonctionnalité. La **préversion PG 19** arrive dans de nouvelles régions (Canada Central, East US, East US 2, West Central US).
+  - **Cloud SQL / AlloyDB** : aucune annonce PG 19 trouvée.
+- **Écosystème** : **pgBadger 13.4** et **pg_dbms_job 2.1** (émulation de `DBMS_JOB` d'Oracle) annoncés sur postgresql.org.
+
+## MariaDB 13.1 : attention, c'est une *rolling release*
+
+Précision par rapport au rapport du 30 nov. : **13.1 est GA depuis la 13.1.2 (23 nov.)**, mais c'est une **rolling release** (version à support court). Une fois stable, elle ne reçoit **plus de correctifs**, sauf urgence. La couverture presse de cette semaine (LinuxToday, 8 déc.) le rappelle peu.
+
+- Nouveautés : `DENY` (droits négatifs), opérateurs JSON `->`/`->>`, **partitionnement automatique**, améliorations InnoDB.
+- **Pour la production**, la Fondation recommande la **12.3 LTS**. Garder la 13.1 pour tester les nouveautés.
+- **13.2** est déjà en release candidate (13.2.1).
+
+## Cache / clé-valeur
+
+- **Valkey 9.2.1** (25–26 nov.) : corrige un **crash avec les IO threads** (une assertion échouait quand des données arrivaient pour un client en cours de fermeture avec une commande partiellement reçue). Pas de CVE. À appliquer si vous activez `io-threads`. Une **9.2.2** est listée au 9 déc. sur la page officielle des releases, mais je n'ai pas trouvé ses notes de version.
+- **Redis** : correctifs de sécurité publiés le 8 déc. sur plusieurs branches. La dernière stable est la **8.12.1** (4 déc., selon Wikipedia, non vérifié sur redis.io). Les branches 8.0 / 8.4 / 8.6 arrivent en fin de support (source secondaire) : vérifier la politique de support avant de rester dessus.
+
+## Autres moteurs
+
+- **ClickHouse** : pas encore de 26.12 (attendue fin décembre, au rythme mensuel habituel). La 26.11 en est à **26.11.19.9** (13 déc.), la LTS 26.8 à 26.8.64.6. Ce rythme de patchs est normal pour ClickHouse, mais il confirme qu'il faut passer par une version de patch récente plutôt que la `.1` d'une branche.
+- **DuckDB** : **2.0.2 prévue le 13 janvier 2027** (calendrier officiel), **2.1 « Islandica »** au S1 2027. Retour terrain de dbtrail sur une réplique analytique MySQL : 14 requêtes environ **15 % plus rapides** en 2.0 qu'en 1.4, mais **une requête jusqu'à 82 % plus lente**. Rejouer ses requêtes critiques avant de passer de 1.4 à 2.0.
+- **MySQL** : pas de nouvelle version cette semaine. Côté écosystème, on voit monter les approches « DuckDB dans MySQL » (ex. `vsql-duckdb` : lire du Parquet sur S3 via une connexion MySQL classique), après l'arrivée de DuckDB dans Athena.
+- **CockroachDB** : patch **26.2.13 LTS** (2 déc.). ⚠️ La **maintenance de la 25.2 LTS se termine le 17 déc. 2026**.
+- **YugabyteDB** : la **v2024.2 LTS** est sortie de maintenance le **9 déc. 2026**. Migrer vers la 2025.2 LTS (supportée jusqu'à déc. 2027).
+- **Oracle** : Autonomous AI Database (Serverless) intègre **APEX 26.2** et permet maintenant de **garder les sauvegardes jusqu'à 60 jours après la suppression d'une base**. Nutanix NDB 2.12 prend en charge **Oracle AI Database 26ai** (instance unique, HA, RAC).
+- **Databricks** (déc.) : le **lignage Unity Catalog pour les UDF** est en GA.
+- **MongoDB** : aucune annonce technique cette semaine (dernière version majeure : 9.0, fin sept.).
+
+## À retenir pour un DBA
+
+1. **Priorité de la semaine : SQL Server.** Appliquer le GDR du 8 déc. (ou le CU + GDR selon sa branche) sur toutes les instances de 2017 à 2025. Vérifier la build obtenue (`SELECT @@VERSION`) par rapport à la KB.
+2. **Fins de support à surveiller** : CockroachDB 25.2 (17 déc.), YugabyteDB 2024.2 (9 déc.), PostgreSQL 14 (depuis le 12 nov.).
+3. **MariaDB** : ne pas déployer la 13.1 en production en pensant que c'est une LTS. La LTS est la 12.3.
+4. **PG 19** : profiter des préversions RDS/Azure pour tester (`REPACK`, `pg_plan_advice`, comportement sans JIT), et viser la 19.1 (février) pour la production.
+5. **Valkey/Redis** : passer en 9.2.1+ si `io-threads` est activé, et appliquer les correctifs Redis du 8 déc.
+
+*Limites : sources consultées uniquement via un moteur de recherche. Le nombre de CVE SQL Server vient d'analyses tierces, pas de Microsoft. Les éléments Valkey 9.2.2, Redis 8.12.1 et la date de PG 19.1 viennent d'une seule source ou d'une source secondaire et sont à vérifier.*
+
+Sources : [KB5136058 — SQL Server 2025 GDR déc. 2026](https://support.microsoft.com/en-us/servicing/sql/sql-server-2025/general-distribution-release/kb5136058-december-2026) · [KB5136059 — SQL Server 2022](https://support.microsoft.com/en-us/servicing/sql/sql-server-2022/general-distribution-release/kb5136059-december-2026) · [KB5136061 — SQL Server 2019](https://support.microsoft.com/en-us/servicing/sql/sql-server-2019/general-distribution-release/kb5136061-december-2026) · [KB5136063 — SQL Server 2017](https://support.microsoft.com/en-us/servicing/sql/sql-server-2017/general-distribution-release/kb5136063-december-2026) · [vinish.dev — 109 CVE](https://vinish.dev/sql-server-december-2026-security-updates-109-cves) · [Senserva — KB5136058](https://senserva.com/kb/5136058.html) · [WindowsForum — CVE-2026-58648](https://windowsforum.com/news/cve-2026-58648-sql-server-denial-of-service-fix-requires-branch-specific-build-checks.456021/) · [SQL Server 2025 CU11](https://support.microsoft.com/en-us/help/5129223) · [SQL Server — dernières mises à jour](https://support.microsoft.com/en-us/servicing/sql/kb321185-download-and-install-latest-updates) · [PG 18.7 / 19 RC2 — annonce](https://www.postgresql.org/about/news/postgresql-187-1712-1616-1520-and-1425-released-3442/) · [PG 19 — notes de version](https://www.postgresql.org/docs/19/release-19.html) · [Voroa — PG 19, calendrier 19.1](https://getvoroa.com/blog/postgresql-19-whats-new/) · [AWS — PG 19.0 en préversion RDS](https://aws.amazon.com/about-aws/whats-new/2026/11/postgresql-19-amazon-rds-database-preview-environment/) · [Azure PostgreSQL — maintenance déc. 2026](https://learn.microsoft.com/en-us/azure/postgresql/release-notes-maintenance/2026-december) · [Azure PostgreSQL — release notes](https://learn.microsoft.com/en-us/azure/postgresql/release-notes/release-notes) · [PostgreSQL — news archive](https://www.postgresql.org/about/newsarchive/) · [MariaDB 13.1 GA — annonce](https://mariadb.com/resources/blog/announcing-mariadb-community-server-13-1-ga/) · [MariaDB 13.1.2 — notes](https://mariadb.com/docs/release-notes/community-server/13.1/13.1.2) · [LinuxToday — MariaDB 13.1](https://www.linuxtoday.com/blog/mariadb-13-1-goes-stable-with-new-database-management-features/) · [Valkey — releases](https://valkey.io/download/releases/) · [newreleases — Valkey 9.2.1](https://newreleases.io/project/github/valkey-io/valkey/release/9.2.1) · [Redis (Wikipedia)](https://en.wikipedia.org/wiki/Redis) · [Layerbase — fin de vie Redis 8.0](https://layerbase.com/blog/redis-8-0-end-of-life) · [ClickHouse (endoflife.date)](https://endoflife.date/clickhouse) · [DuckDB — calendrier](https://duckdb.org/release_calendar) · [VillageSQL — 3 déc. 2026](https://villagesql.com/blog/village-news-mysql-news-events-3-december-2026/) · [CockroachDB (endoflife.date)](https://endoflife.date/cockroachdb) · [YugabyteDB — releases](https://docs.yugabyte.com/stable/releases/ybdb-releases/) · [Oracle Autonomous AI Database — What's New](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/whats-new-adwc.html) · [Nutanix — Oracle 26ai dans NDB](https://www.nutanix.com/blog/announcing-oracle-ai-database-26ai-support-in-nutanix-database-service) · [Databricks — déc. 2026](https://docs.databricks.com/aws/en/release-notes/product/2026/december)
+
+---
+
 # Actualité technique des bases de données — 2026-12-07
 
 ## AWS re:Invent 2026 (30 nov.–4 déc.) : les annonces base de données
